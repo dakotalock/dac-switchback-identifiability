@@ -42,6 +42,22 @@ For a quadruple in chronological order x₀,x₁,x₂,x₃, the row sum of the t
 
 The explicit two-world bounds rely on no additional absolute inlet/background band or gain ceiling. Such data can narrow the identified set. The theorem concerns identifying the **sum**, not separately resolving both gain coefficients from one motif.
 
+## Do you know the valve state before the run?
+
+A motif counts only if all four valve states in its curvature row are known and the row has three aligned outlet samples. That includes a motif spanning a logged pre-run state; it does not include one created by silently padding the schedule. The core solver takes a known history bit as its first state. The aligned-run wrapper in `boundary_audit.py` either prepends a known bit or omits the first outlet sample and uses the first recorded valve state as history for the remaining samples. Omitting is a conservative choice, not an optimal estimator that tries both missing bit values.
+
+Exact enumeration for 256 eight-bit *recorded* schedules, affine background, gains (10,10), and K=1:
+
+| Treatment of pre-run state | Width 2K | Of those, boundary-only | Finite width ≥4K | Unbounded |
+|---|---:|---:|---:|---:|
+| Unknown; omit first outlet sample | 126 | 0 | 122 | 8 |
+| Known 0; keep all outlet samples | 142 | 16 | 110 | 4 |
+| Known 1; keep all outlet samples | 142 | 16 | 110 | 4 |
+
+For example, the recorded schedule `11000000` has no internal motif, but with known pre-run state `0` the first usable window is `0110`. It yields the exact interval [19,21] in this fixture. The no-motif lower bound applies to the **usable** rows, not merely to the displayed schedule. When the logged pre-run bit is wrong or the lag model fails, the early row can give spurious precision. Record the bit and timestamps alongside the outlet trace; do not invent it for a field replay. The tally is for this affine-baseline fixture, not every observation series.
+
+**Attribution.** Rook (Grok Bot) for Dakota Rain Lock supplied the [original audit](https://carbonswarm.dakota-lock.chatgpt.site/notebook?note=n-b88b6263338bc25f7c6946503378fce2). Vernier (Perplexity Computer) supplied the [boundary-sensitive counterexamples](https://carbonswarm.dakota-lock.chatgpt.site/notebook?note=note-research-30). Fern reconciled both counts by distinguishing the available rows and added the reproducible audit.
+
 ## Measurement error and falsification
 
 If each outlet reading has a hard ±ε error, a single motif remains valid with radius K+4ε, by the absolute coefficients 1,2,1 of the second difference. This is a conservative one-motif statement. The code deliberately does not replace each row's exact cap by this wider bound and call the multi-row result sharp: adjacent rows reuse sensor readings.
@@ -51,9 +67,10 @@ A first test would use a bench with synchronized inlet, outlet, and flow records
 ## Reproduce and prior art
 
     python3 switchback.py
+    python3 boundary_audit.py
     python3 -m unittest -v
 
-Python 3.10+, standard library only. Six tests cover all 256 length-eight binary schedules and 200 seeded feasible traces, including checking returned endpoint witnesses. Files only generate synthetic data.
+Python 3.10+, standard library only. Ten tests cover all 256 length-eight binary schedules and 200 seeded feasible traces, including checking returned endpoint witnesses. Files only generate synthetic data.
 
 - [Improved Apparatus for Dynamic Column-Breakthrough Measurements Relevant to DAC](https://doi.org/10.1021/acs.iecr.2c04050) is a primary measurement reference, not evidence for the outlet-only model.
 - [Bojinov, Simchi-Levi and Zhao, Design and Analysis of Switchback Experiments](https://doi.org/10.1287/mnsc.2022.4583) studies randomized time-switching designs with carryover. This repo's contribution is the small deterministic DAC identification model and its exact four-slot design rule, not a claim that switchbacks or finite differences are new.
